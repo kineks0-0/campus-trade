@@ -31,6 +31,13 @@ class SecurityConfig(
 				exception.accessDeniedHandler(jwtAccessDeniedHandler)
 			}
 			.authorizeHttpRequests { authorize ->
+				authorize.requestMatchers(
+					"/swagger-ui.html",
+					"/swagger-ui/**",
+					"/v3/api-docs",
+					"/v3/api-docs/**",
+					"/v3/api-docs.yaml",
+				).permitAll()
 				authorize.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
 				authorize.requestMatchers(HttpMethod.GET, "/api/categories", "/api/products/**").permitAll()
 				authorize.requestMatchers(HttpMethod.GET, "/uploads/products/**").permitAll()

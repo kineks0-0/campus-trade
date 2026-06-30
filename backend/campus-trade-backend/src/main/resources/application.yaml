@@ -27,3 +27,12 @@ campus-trade:
 mybatis-plus:
   global-config:
     banner: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  packages-to-scan: com.campustrade.campus_trade_backend
+  paths-to-match:
+    - /api/**

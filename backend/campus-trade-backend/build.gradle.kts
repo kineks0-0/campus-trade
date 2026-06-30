@@ -23,6 +23,7 @@ repositories {
 
 dependencies {
 	implementation("com.baomidou:mybatis-plus-spring-boot4-starter:3.5.16")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.3")
 	implementation("org.springframework.boot:spring-boot-starter")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-validation")

@@ -18,7 +18,7 @@
 - MyBatis-Plus
 - MySQL
 - Redis
-- Knife4j
+- springdoc-openapi
 
 ### 前端
 
@@ -111,10 +111,19 @@
 - `POST /api/auth/login`：账号密码登录，登录成功返回 JWT 和当前用户信息。
 - `GET /api/auth/me`：通过 `Authorization: Bearer <token>` 查询当前登录用户。
 - `JwtAuthenticationFilter`：解析请求头中的 JWT 并构建当前登录用户上下文。
-- `SecurityConfig`：配置无状态会话、公开接口、登录后接口保护、`/api/admin/**` 管理员角色保护、`/api/user/**` 普通用户角色保护、`POST /api/files/product-images` 普通用户角色保护和 `GET /uploads/products/**` 公开静态资源访问。
+- `SecurityConfig`：配置无状态会话、公开接口、OpenAPI 文档路径公开访问、登录后接口保护、`/api/admin/**` 管理员角色保护、`/api/user/**` 普通用户角色保护、`POST /api/files/product-images` 普通用户角色保护和 `GET /uploads/products/**` 公开静态资源访问。
 - `UserRepository`：当前默认实现为 `MyBatisUserRepository`，通过 MyBatis-Plus 访问 MySQL `users` 表。
 - `UserEntity` 和 `UserMapper`：承接 `users` 表字段映射与基础 CRUD 能力。
 - `InMemoryUserRepository`：仅保留为普通类，不作为默认 Spring Bean 使用。
+
+当前 OpenAPI 文档能力已落地：
+
+- `springdoc-openapi-starter-webmvc-ui`：自动生成 OpenAPI 文档和 Swagger UI。
+- `OpenApiConfig`：配置接口文档基础信息和 JWT Bearer 鉴权方案。
+- `/v3/api-docs`：公开访问 OpenAPI JSON。
+- `/v3/api-docs.yaml`：公开访问 OpenAPI YAML。
+- `/swagger-ui.html`：公开访问 Swagger UI。
+- 已实现控制器使用 `@Tag`、`@Operation`、`@SecurityRequirement` 和 `@Parameter` 标注接口分组、说明、鉴权和参数展示。
 
 当前商品分类能力已落地：
 
@@ -205,6 +214,7 @@
 - 可以查看已上架商品列表。
 - 可以查看已上架商品详情。
 - 可以访问商品图片静态资源 `/uploads/products/**`。
+- 可以访问接口文档 `/swagger-ui.html`、`/v3/api-docs` 和 `/v3/api-docs.yaml`。
 - 不能执行收藏、留言、发布商品和交易预约操作。
 
 ### 普通用户
