@@ -1,5 +1,37 @@
 # CampusTrade 问题记录
 
+## 2026-06-30 后端启动失败：DataSize 不支持 `5MiB` 配置值
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat bootRun
+```
+
+### 错误消息
+
+```text
+Failed to bind properties under 'spring.servlet.multipart.max-file-size' to org.springframework.util.unit.DataSize:
+Reason: failed to convert java.lang.String to org.springframework.util.unit.DataSize (caused by java.lang.IllegalStateException: '5MiB' does not match data size pattern)
+```
+
+### 根本原因假设
+
+`application.yaml` 中 `spring.servlet.multipart.max-file-size` 和 `campus-trade.upload.product-image.max-size` 共用 `CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE` 默认值 `5MiB`。当前运行时的 Spring `DataSize.parse` 接受 `5MB` 并解析为 `5242880` 字节，但拒绝 `5MiB`，导致应用上下文在绑定 multipart 配置时失败。
+
+### 修复尝试
+
+- 将 `application.yaml` 中两个 `CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE` 默认值改为 `5MB`。
+- 同步更新 `docs/本地开发与部署方式.md` 中的配置片段。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 24s`。
+- 已重新运行 `.\gradlew.bat bootRun`，服务启动后 `/v3/api-docs` 和 `/swagger-ui.html` 均返回 `200`。
+- 结论：将配置默认值改为 `5MB` 后，Spring `DataSize` 绑定可以通过，后端服务可以正常启动。
+
 ## 2026-06-30 商品图片上传测试失败：上传静态资源访问被鉴权拦截
 
 ### 复现命令

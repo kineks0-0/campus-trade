@@ -8,7 +8,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   servlet:
     multipart:
-      max-file-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MiB}
+      max-file-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MB}
 
 campus-trade:
   jwt:
@@ -18,7 +18,7 @@ campus-trade:
     product-image:
       storage-path: ${CAMPUS_TRADE_PRODUCT_IMAGE_STORAGE_PATH:D:/campus-trade/uploads/products}
       url-prefix: /uploads/products
-      max-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MiB}
+      max-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MB}
       allowed-extensions:
         - jpg
         - png
