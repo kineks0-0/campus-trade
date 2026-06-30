@@ -156,6 +156,18 @@
 - `StaticResourceConfig`：将 `/uploads/products/**` 映射到本地上传目录。
 - `ProductImageUploadController` 和 `ProductImageUploadService`：承接商品图片上传接口与文件保存逻辑。
 
+当前商品审核能力已落地：
+
+- `GET /api/admin/products/pending-review`：管理员分页查询待审核商品列表。
+- `GET /api/admin/products/{productId}`：管理员查询任意状态的后台商品详情。
+- `PATCH /api/admin/products/{productId}/approve`：管理员将待审核商品审核通过并流转到 `ON_SHELF`。
+- `PATCH /api/admin/products/{productId}/reject`：管理员驳回待审核商品并流转到 `REJECTED`，驳回原因不能为空。
+- `PATCH /api/admin/products/{productId}/off-shelf`：管理员下架已上架违规商品并流转到 `OFF_SHELF`，下架原因不能为空。
+- 审核通过、审核驳回和管理员下架违规商品都会写入 `product_audit_records`。
+- `ProductAuditRecordEntity` 和 `ProductAuditRecordMapper`：承接 `product_audit_records` 表字段映射与基础 CRUD 能力。
+- `MyBatisProductAuditRecordRepository`：通过 MyBatis-Plus 写入商品审核记录。
+- `AdminProductController` 和 `AdminProductService`：承接管理端商品审核接口与状态流转逻辑。
+
 ## 7. 核心状态边界
 
 ### 商品状态

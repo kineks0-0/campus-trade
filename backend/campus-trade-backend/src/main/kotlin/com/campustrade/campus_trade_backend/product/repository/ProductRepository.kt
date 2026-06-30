@@ -19,6 +19,12 @@ interface ProductRepository {
 
 	fun findById(id: Long): Product?
 
+	fun findByStatus(
+		status: ProductStatus,
+		page: Int,
+		size: Int,
+	): ProductPage
+
 	fun findBySellerId(
 		sellerId: Long,
 		status: ProductStatus?,

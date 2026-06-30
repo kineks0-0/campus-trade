@@ -23,6 +23,8 @@ class OpenApiDocumentationTests {
 			.andExpect(jsonPath("$.info.title").value("CampusTrade API"))
 			.andExpect(jsonPath("$.paths['/api/auth/register'].post.summary").value("注册账号"))
 			.andExpect(jsonPath("$.paths['/api/user/products'].post.summary").value("发布商品"))
+			.andExpect(jsonPath("$.paths['/api/admin/products/pending-review'].get.summary").value("查询待审核商品"))
+			.andExpect(jsonPath("$.paths['/api/admin/products/{productId}/approve'].patch.summary").value("通过商品审核"))
 			.andExpect(jsonPath("$.components.securitySchemes['bearer-jwt'].type").value("http"))
 			.andExpect(jsonPath("$.components.securitySchemes['bearer-jwt'].scheme").value("bearer"))
 	}

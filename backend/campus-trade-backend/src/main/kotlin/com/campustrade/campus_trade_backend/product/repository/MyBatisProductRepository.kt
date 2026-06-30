@@ -41,6 +41,25 @@ class MyBatisProductRepository(
 		return productMapper.selectById(id)?.toDomain()
 	}
 
+	override fun findByStatus(
+		status: ProductStatus,
+		page: Int,
+		size: Int,
+	): ProductPage {
+		val countQuery = statusQuery(status)
+		val total = productMapper.selectCount(countQuery)
+		val offset = (page - 1) * size
+		val listQuery = statusQuery(status)
+			.orderByDesc(ProductColumns.CREATED_AT, ProductColumns.ID)
+			.last("LIMIT $offset, $size")
+		val records = productMapper.selectList(listQuery).map(ProductEntity::toDomain)
+
+		return ProductPage(
+			records = records,
+			total = total,
+		)
+	}
+
 	override fun findBySellerId(
 		sellerId: Long,
 		status: ProductStatus?,
@@ -76,6 +95,11 @@ class MyBatisProductRepository(
 		}
 
 		return query
+	}
+
+	private fun statusQuery(status: ProductStatus): QueryWrapper<ProductEntity> {
+		return QueryWrapper<ProductEntity>()
+			.eq(ProductColumns.STATUS, status.name)
 	}
 }
 

@@ -53,3 +53,20 @@ CREATE TABLE IF NOT EXISTS product_images (
 
 CREATE INDEX IF NOT EXISTS idx_product_images_product_sort
   ON product_images (product_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS product_audit_records (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  product_id BIGINT NOT NULL,
+  auditor_id BIGINT NOT NULL,
+  action_type VARCHAR(20) NOT NULL,
+  from_status VARCHAR(32) NOT NULL,
+  to_status VARCHAR(32) NOT NULL,
+  reason VARCHAR(255),
+  created_at DATETIME NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_audit_records_product_created
+  ON product_audit_records (product_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_product_audit_records_auditor_created
+  ON product_audit_records (auditor_id, created_at);

@@ -47,3 +47,17 @@ CREATE TABLE IF NOT EXISTS product_images (
   PRIMARY KEY (id),
   INDEX idx_product_images_product_sort (product_id, sort_order)
 );
+
+CREATE TABLE IF NOT EXISTS product_audit_records (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  product_id BIGINT NOT NULL,
+  auditor_id BIGINT NOT NULL,
+  action_type VARCHAR(20) NOT NULL,
+  from_status VARCHAR(32) NOT NULL,
+  to_status VARCHAR(32) NOT NULL,
+  reason VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  INDEX idx_product_audit_records_product_created (product_id, created_at),
+  INDEX idx_product_audit_records_auditor_created (auditor_id, created_at)
+);
