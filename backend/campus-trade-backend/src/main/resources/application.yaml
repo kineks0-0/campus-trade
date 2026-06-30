@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: campus-trade-backend
+  datasource:
+    url: ${CAMPUS_TRADE_DATASOURCE_URL:jdbc:mysql://localhost:3306/campus_trade?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${CAMPUS_TRADE_DATASOURCE_USERNAME:campus_trade}
+    password: ${CAMPUS_TRADE_DATASOURCE_PASSWORD:campus_trade_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  servlet:
+    multipart:
+      max-file-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MiB}
+
+campus-trade:
+  jwt:
+    secret: campus-trade-local-development-secret-change-me
+    expiration-seconds: 7200
+  upload:
+    product-image:
+      storage-path: ${CAMPUS_TRADE_PRODUCT_IMAGE_STORAGE_PATH:D:/campus-trade/uploads/products}
+      url-prefix: /uploads/products
+      max-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MiB}
+      allowed-extensions:
+        - jpg
+        - png
+        - webp
+
+mybatis-plus:
+  global-config:
+    banner: false

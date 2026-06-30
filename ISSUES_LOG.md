@@ -1,0 +1,226 @@
+# CampusTrade 问题记录
+
+## 2026-06-30 商品图片上传测试失败：上传静态资源访问被鉴权拦截
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+ProductImageUploadControllerTests > uploadProductImageSavesFileAndReturnsUrl() FAILED
+java.lang.AssertionError: Status expected:<200> but was:<401>
+```
+
+### 根本原因假设
+
+上传接口已经成功返回 `200`，响应体包含 `/uploads/products/20260630/...jpg`，文件也已经写入测试上传目录。随后测试访问该静态图片 URL 时返回 `401`，说明 `/uploads/products/**` 未加入公开访问规则，被 `SecurityConfig` 的 `anyRequest().authenticated()` 拦截。
+
+### 修复尝试
+
+- 将 `GET /uploads/products/**` 加入公开访问规则。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 22s`。
+- 结论：上传生成的 `/uploads/products/**` 静态图片 URL 可以公开访问，上传接口仍由 `POST /api/files/product-images` 的 `USER` 角色规则保护。
+
+## 2026-06-29 后端基线测试失败：缺少 Java 25 toolchain
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+Could not determine the dependencies of task ':test'.
+> Could not resolve all dependencies for configuration ':testRuntimeClasspath'.
+   > Failed to calculate the value of task ':compileTestJava' property 'javaCompiler'.
+      > Cannot find a Java installation on your machine (Windows 11 10.0 amd64) matching: {languageVersion=25, vendor=any vendor, implementation=vendor-specific, nativeImageCapable=false}. Toolchain download repositories have not been configured.
+```
+
+### 根本原因假设
+
+当前 `build.gradle.kts` 配置 `JavaLanguageVersion.of(25)`，但本机 `java -version` 显示已安装版本为 `23.0.2`，Gradle 也没有配置 Java toolchain 自动下载仓库，因此无法解析测试任务需要的 Java 25 编译器。
+
+### 修复尝试
+
+- 将 `build.gradle.kts` 中的 Java toolchain 从 `25` 调整为本机已安装的 `23`。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 55s`。
+- 结论：将 Java toolchain 调整为 `23` 后，后端初始化工程可以通过基线测试。
+
+## 2026-06-29 后端基线测试失败：Java 26 与 Kotlin JVM 目标不一致
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+Kotlin does not yet support 26 JDK target, falling back to Kotlin JVM_25 JVM target
+Execution failed for task ':compileKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+> Inconsistent JVM Target Compatibility Between Java and Kotlin Tasks
+  Inconsistent JVM-target compatibility detected for tasks 'compileJava' (26) and 'compileKotlin' (25).
+```
+
+### 根本原因假设
+
+JDK 26 已安装，Gradle 9.6.0 也能识别项目 wrapper，但 Kotlin `2.3.21` 当前不能输出 JVM 26 目标字节码，会回退到 JVM 25。项目的 Java 编译任务仍按 toolchain 输出 26，导致 Java 与 Kotlin 目标不一致。
+
+### 修复尝试
+
+- 保留 Java toolchain `26`。
+- 将 Java 编译发布目标统一为 `25`。
+- 将 Kotlin JVM 目标统一为 `25`。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 21s`。
+- 结论：保留 JDK 26 toolchain，并将 Java 与 Kotlin 的 JVM 目标字节码统一为 `25` 后，后端初始化工程可以通过基线测试。
+
+### 后续环境调整
+
+- 已安装 GraalVM JDK 25：`D:\IdeaProjects\.jdks\graalvm-jdk-25`。
+- 将 Java toolchain 从 `26` 调整为 `25`。
+- 将 `gradle.properties` 中的 `org.gradle.java.installations.paths` 调整为 `D:/IdeaProjects/.jdks/graalvm-jdk-25`。
+- 重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 17s`。
+- 结论：GraalVM JDK 25 toolchain 与 JVM 目标字节码 `25` 配置更一致，后端初始化工程可以通过基线测试。
+
+## 2026-06-29 用户鉴权模块编译失败：PasswordEncoder 返回值可空
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+e: file:///D:/campus-trade/backend/campus-trade-backend/src/main/kotlin/com/campustrade/campus_trade_backend/auth/service/AuthService.kt:31:19 Argument type mismatch: actual type is 'String?', but 'String' was expected.
+```
+
+### 根本原因假设
+
+当前 Spring Security 的 Kotlin 类型声明将 `PasswordEncoder.encode` 返回值识别为可空 `String?`，但 `UserRepository.saveNew` 的 `passwordHash` 参数按数据库设计要求为非空 `String`。
+
+### 修复尝试
+
+- 在 `AuthService.register` 中先将 `PasswordEncoder.encode` 返回值校验为非空，再传入 `UserRepository.saveNew`。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 18s`。
+- 结论：显式校验 `PasswordEncoder.encode` 返回值后，用户鉴权模块可以完成编译和测试。
+
+## 2026-06-29 用户鉴权模块测试失败：Jackson 2 ObjectMapper Bean 不存在
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+No qualifying bean of type 'com.fasterxml.jackson.databind.ObjectMapper' available.
+```
+
+### 根本原因假设
+
+当前项目使用 `spring-boot-starter-web:4.1.0`，依赖树显示 Spring Boot 4.1.0 Web 自动配置使用 `tools.jackson.core:jackson-databind:3.1.4`。现有代码和测试仍注入 `com.fasterxml.jackson.databind.ObjectMapper`，并且构建文件手动引入 `com.fasterxml.jackson.module:jackson-module-kotlin:2.21.4`，导致应用上下文中没有旧 Jackson 2 的 `ObjectMapper` Bean。
+
+### 修复尝试
+
+- 将 Jackson Kotlin 模块依赖切换为 `tools.jackson.module:jackson-module-kotlin`。
+- 将业务代码和测试中的 `ObjectMapper` 导入路径切换为 `tools.jackson.databind.ObjectMapper`。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 18s`。
+- 结论：切换到 Jackson 3 的 `tools.jackson.databind.ObjectMapper` 并使用 `tools.jackson.module:jackson-module-kotlin` 后，Spring 上下文可以创建 JSON 序列化 Bean，用户鉴权接口测试通过。
+
+## 2026-06-29 用户鉴权接口测试编译失败：缺少 WebMVC 测试模块
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+e: file:///D:/campus-trade/backend/campus-trade-backend/src/test/kotlin/com/campustrade/campus_trade_backend/auth/AuthControllerTests.kt:6:52 Unresolved reference 'web'.
+e: file:///D:/campus-trade/backend/campus-trade-backend/src/test/kotlin/com/campustrade/campus_trade_backend/auth/AuthControllerTests.kt:18:2 Unresolved reference 'AutoConfigureMockMvc'.
+```
+
+### 根本原因假设
+
+当前 `spring-boot-starter-test:4.1.0` 只提供通用测试能力，未提供 Spring MVC 的 MockMvc 自动配置注解。Spring Boot 4.1.0 API 中 `AutoConfigureMockMvc` 的包名为 `org.springframework.boot.webmvc.test.autoconfigure`，需要补充 WebMVC 测试 starter 并更新测试导入路径。
+
+### 修复尝试
+
+- 补充 WebMVC 测试 starter。
+- 将 `AuthControllerTests` 中的 `AutoConfigureMockMvc` 导入路径调整为 Spring Boot 4.1.0 的实际包名。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 18s`。
+- 结论：WebMVC 测试模块与导入路径修复后，`AuthControllerTests` 可以编译并通过接口断言。
+
+## 2026-06-29 用户持久化测试失败：H2 users 表重复创建
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+Caused by: org.h2.jdbc.JdbcSQLSyntaxErrorException: Table "users" already exists; SQL statement:
+CREATE TABLE users ( id BIGINT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) NOT NULL, password_hash VARCHAR(100) NOT NULL, nickname VARCHAR(50) NOT NULL, role VARCHAR(20) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, CONSTRAINT uk_users_username UNIQUE (username) ) [42101-240]
+```
+
+### 根本原因假设
+
+测试环境使用同一个 H2 内存库名称 `campus_trade`，不同 Spring 测试上下文初始化时都会执行 `schema.sql`。第一个上下文已经创建 `users` 表，后续上下文再次执行非幂等 `CREATE TABLE users` 时失败。
+
+### 修复尝试
+
+- 将测试建表脚本改为幂等初始化。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 22s`。
+- 结论：`schema.sql` 使用 `CREATE TABLE IF NOT EXISTS users` 后，多个 Spring 测试上下文可以共享 H2 测试库并通过初始化。
