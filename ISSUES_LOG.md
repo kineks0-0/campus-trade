@@ -1,5 +1,36 @@
 # CampusTrade 问题记录
 
+## 2026-07-05 后台用户查询编译失败：内存用户仓储未实现新增接口
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\backend\campus-trade-backend
+.\gradlew.bat test
+```
+
+### 错误消息
+
+```text
+e: file:///D:/campus-trade/backend/campus-trade-backend/src/main/kotlin/com/campustrade/campus_trade_backend/user/repository/InMemoryUserRepository.kt:9:1 Class 'InMemoryUserRepository' is not abstract and does not implement abstract members:
+fun findByKeyword(keyword: String?, page: Int, size: Int): UserPage
+fun countAll(): Long
+```
+
+### 根本原因假设
+
+后台用户列表实现为 `UserRepository` 新增了 `findByKeyword` 和 `countAll`，但保留的 `InMemoryUserRepository` 仍实现旧接口，导致 Kotlin 编译失败。
+
+### 修复尝试
+
+- 为 `InMemoryUserRepository` 补充 `findByKeyword` 和 `countAll`。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 33s`。
+- 结论：补齐 `InMemoryUserRepository` 的后台用户查询接口实现后，后端可以完成编译和测试。
+
 ## 2026-06-30 后端启动失败：DataSize 不支持 `5MiB` 配置值
 
 ### 复现命令
@@ -256,3 +287,65 @@ CREATE TABLE users ( id BIGINT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) 
 - 已重新运行 `.\gradlew.bat test`。
 - 结果：`BUILD SUCCESSFUL in 22s`。
 - 结论：`schema.sql` 使用 `CREATE TABLE IF NOT EXISTS users` 后，多个 Spring 测试上下文可以共享 H2 测试库并通过初始化。
+
+## 2026-07-05 前端构建失败：TypeScript 6 baseUrl 废弃项
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade\frontend
+npm run build
+```
+
+### 错误消息
+
+```text
+tsconfig.app.json(7,5): error TS5101: Option 'baseUrl' is deprecated and will stop functioning in TypeScript 7.0. Specify compilerOption '"ignoreDeprecations": "6.0"' to silence this error.
+```
+
+### 根本原因假设
+
+Vite Vue TypeScript 模板生成的 `tsconfig.app.json` 使用 `baseUrl` 配合 `paths` 解析 `@/*`，当前前端依赖安装的是 TypeScript 6.0.2，TypeScript 6 对 `baseUrl` 给出废弃错误，需要在现有别名方案不变的前提下显式确认本阶段继续兼容 TypeScript 6。
+
+### 修复尝试
+
+- 在 `tsconfig.app.json` 中加入 `ignoreDeprecations: "6.0"`，保留既有 `baseUrl` 与 `paths`。
+
+### 验证结果
+
+- 已重新运行 `npm run build`。
+- 结果：构建成功，输出 `dist/index.html` 和前端静态资源。
+- 结论：显式确认 TypeScript 6 废弃项后，现有 Vite 别名方案可以通过类型检查和生产构建。
+
+## 2026-07-05 商品图片上传限制不一致：后端仍为 5MiB
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade
+rg -n "5MiB|5MB|2.5MiB|2560KB" backend docs
+```
+
+### 错误消息
+
+```text
+backend/campus-trade-backend/src/main/resources/application.yaml:11:      max-file-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MB}
+backend/campus-trade-backend/src/main/resources/application.yaml:21:      max-size: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:5MB}
+docs/system_design.md:152:- 单个商品图片文件大小不超过 `5MiB`。
+```
+
+### 根本原因假设
+
+前端初始化按已确认的 `jpg`、`png`、`webp` 与 `2.5MiB` 规则实现客户端校验，但后端默认上传配置、上传测试常量和文档仍保留较早的 `5MiB` 约束，导致前后端可接受文件大小不一致。
+
+### 修复尝试
+
+- 将后端上传默认值从 `5MB` 调整为 `2560KB`。
+- 将 `ProductImageUploadControllerTests` 最大文件测试常量调整为 `2560 * 1024`。
+- 将相关文档中的商品图片大小限制更新为 `2.5MiB`。
+
+### 验证结果
+
+- 已重新运行 `.\gradlew.bat test`。
+- 结果：`BUILD SUCCESSFUL in 25s`。
+- 结论：后端默认配置、测试覆盖和文档约束已同步到 `2.5MiB`。

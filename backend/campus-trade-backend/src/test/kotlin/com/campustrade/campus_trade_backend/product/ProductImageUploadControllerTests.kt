@@ -176,7 +176,7 @@ class ProductImageUploadControllerTests {
 	private companion object {
 		private const val USER_ID: Long = 1001
 		private const val ADMIN_ID: Long = 9001
-		private const val MAX_FILE_SIZE_BYTES: Int = 5 * 1024 * 1024
+		private const val MAX_FILE_SIZE_BYTES: Int = 2560 * 1024
 		private val uploadRoot: Path = Files.createTempDirectory("campus-trade-product-images-test")
 
 		@JvmStatic

@@ -19,8 +19,19 @@ interface ProductRepository {
 
 	fun findById(id: Long): Product?
 
+	fun findByIds(ids: List<Long>): List<Product>
+
 	fun findByStatus(
 		status: ProductStatus,
+		page: Int,
+		size: Int,
+	): ProductPage
+
+	fun searchOnShelf(
+		keyword: String?,
+		categoryId: Long?,
+		minPrice: BigDecimal?,
+		maxPrice: BigDecimal?,
 		page: Int,
 		size: Int,
 	): ProductPage
@@ -31,6 +42,12 @@ interface ProductRepository {
 		page: Int,
 		size: Int,
 	): ProductPage
+
+	fun countAll(): Long
+
+	fun countByStatus(status: ProductStatus): Long
+
+	fun countBySellerIds(sellerIds: List<Long>): Map<Long, Long>
 
 	fun update(product: Product): Product
 }

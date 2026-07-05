@@ -22,10 +22,12 @@
 
 ### 前端
 
+- Vite
 - Vue 3
 - TypeScript
 - Element Plus
 - Pinia
+- Vue Router
 - Axios
 
 ## 2. 工程边界
@@ -111,7 +113,7 @@
 - `POST /api/auth/login`：账号密码登录，登录成功返回 JWT 和当前用户信息。
 - `GET /api/auth/me`：通过 `Authorization: Bearer <token>` 查询当前登录用户。
 - `JwtAuthenticationFilter`：解析请求头中的 JWT 并构建当前登录用户上下文。
-- `SecurityConfig`：配置无状态会话、公开接口、OpenAPI 文档路径公开访问、登录后接口保护、`/api/admin/**` 管理员角色保护、`/api/user/**` 普通用户角色保护、`POST /api/files/product-images` 普通用户角色保护和 `GET /uploads/products/**` 公开静态资源访问。
+- `SecurityConfig`：配置无状态会话、公开接口、OpenAPI 文档路径公开访问、登录后接口保护、`GET /api/products/**` 公开商品浏览与留言查询、`POST /api/products/*/messages` 普通用户角色保护、`/api/admin/**` 管理员角色保护、`/api/user/**` 普通用户角色保护、`POST /api/files/product-images` 普通用户角色保护和 `GET /uploads/products/**` 公开静态资源访问。
 - `UserRepository`：当前默认实现为 `MyBatisUserRepository`，通过 MyBatis-Plus 访问 MySQL `users` 表。
 - `UserEntity` 和 `UserMapper`：承接 `users` 表字段映射与基础 CRUD 能力。
 - `InMemoryUserRepository`：仅保留为普通类，不作为默认 Spring Bean 使用。
@@ -149,7 +151,7 @@
 
 - `POST /api/files/product-images`：普通用户上传商品图片，返回可写入商品发布请求的 `imageUrl`。
 - 商品图片扩展名只允许 `jpg`、`png`、`webp`。
-- 单个商品图片文件大小不超过 `5MiB`。
+- 单个商品图片文件大小不超过 `2.5MiB`。
 - 上传文件按 `yyyyMMdd` 日期目录保存到 `campus-trade.upload.product-image.storage-path`。
 - 商品图片访问地址统一使用 `campus-trade.upload.product-image.url-prefix`，当前默认值为 `/uploads/products`。
 - `ProductImageUploadProperties`：绑定商品图片上传配置。
@@ -167,6 +169,62 @@
 - `ProductAuditRecordEntity` 和 `ProductAuditRecordMapper`：承接 `product_audit_records` 表字段映射与基础 CRUD 能力。
 - `MyBatisProductAuditRecordRepository`：通过 MyBatis-Plus 写入商品审核记录。
 - `AdminProductController` 和 `AdminProductService`：承接管理端商品审核接口与状态流转逻辑。
+
+当前商品浏览与搜索能力已落地：
+
+- `GET /api/products`：公开分页查询 `ON_SHELF` 商品，支持标题关键词、分类、最低价格和最高价格筛选。
+- `GET /api/products/{productId}`：公开查询 `ON_SHELF` 商品详情。
+- 公开列表只读取已上架商品，非 `ON_SHELF` 商品不会出现在普通浏览范围中。
+- 公开详情访问非 `ON_SHELF` 商品时返回 `PRODUCT_NOT_ON_SHELF`。
+- `PublicProductController` 和 `PublicProductService`：承接公开商品浏览、搜索和详情组装逻辑。
+- `PublicProductListItemResponse` 和 `PublicProductDetailResponse`：承接公开商品列表与详情响应结构。
+- `ProductRepository.searchOnShelf` 和 `MyBatisProductRepository`：承接已上架商品搜索查询，继续复用 `products` 与 `product_images` 表。
+
+当前收藏与留言能力已落地：
+
+- `POST /api/user/favorites/{productId}`：普通用户收藏 `ON_SHELF` 商品，重复收藏返回 `PRODUCT_ALREADY_FAVORITED`。
+- `DELETE /api/user/favorites/{productId}`：普通用户取消收藏，不存在收藏记录返回 `FAVORITE_NOT_FOUND`。
+- `GET /api/user/favorites`：普通用户分页查询自己的收藏商品。
+- `GET /api/products/{productId}/messages`：公开分页查询 `ON_SHELF` 商品留言。
+- `POST /api/products/{productId}/messages`：普通用户在 `ON_SHELF` 商品下发表留言，空白内容返回 `MESSAGE_CONTENT_REQUIRED`。
+- 收藏和留言写入前都会校验商品存在且处于 `ON_SHELF`；非 `ON_SHELF` 商品返回 `PRODUCT_NOT_ON_SHELF`。
+- `FavoriteEntity`、`FavoriteMapper`、`MyBatisFavoriteRepository`：承接 `favorites` 表字段映射与收藏 CRUD 能力。
+- `ProductMessageEntity`、`ProductMessageMapper`、`MyBatisProductMessageRepository`：承接 `product_messages` 表字段映射与留言 CRUD 能力。
+- `FavoriteController`、`FavoriteService`、`ProductMessageController` 和 `ProductMessageService`：承接收藏、取消收藏、我的收藏、留言列表和发表留言业务。
+
+当前交易预约能力已落地：
+
+- `POST /api/user/trade-appointments`：普通用户对 `ON_SHELF` 商品发起交易预约，初始状态为 `PENDING_SELLER_CONFIRMATION`。
+- `GET /api/user/trade-appointments`：普通用户分页查询自己作为买家或卖家的交易预约，支持按 `BUYER`、`SELLER` 和交易预约状态筛选。
+- `PATCH /api/user/trade-appointments/{appointmentId}/confirm`：卖家将待确认预约流转为 `CONFIRMED`。
+- `PATCH /api/user/trade-appointments/{appointmentId}/cancel`：买家或卖家将未完成预约流转为 `CANCELLED`。
+- `PATCH /api/user/trade-appointments/{appointmentId}/complete`：卖家将已确认预约流转为 `COMPLETED`，并将商品流转为 `SOLD`。
+- 交易完成时，同一商品其他 `PENDING_SELLER_CONFIRMATION` 或 `CONFIRMED` 预约会同步流转为 `CANCELLED`。
+- 同一买家对同一商品不能重复发起未完成交易预约。
+- 商品发布者不能购买自己发布的商品。
+- `TradeAppointmentEntity`、`TradeAppointmentMapper`、`MyBatisTradeAppointmentRepository`：承接 `trade_appointments` 表字段映射、查询和状态更新能力。
+- `TradeAppointmentController` 和 `TradeAppointmentService`：承接交易预约创建、查询、确认、取消和完成业务。
+
+当前后台统计与用户管理能力已落地：
+
+- `GET /api/admin/users`：管理员分页查询用户列表，支持按账号或昵称关键词筛选。
+- 管理端用户列表返回用户 ID、账号、昵称、角色、发布商品数量和创建时间。
+- `GET /api/admin/statistics/overview`：管理员查询商品总数、已上架商品数量、已交易商品数量和用户数量。
+- `AdminUserController` 和 `AdminUserService`：承接管理端用户查询业务。
+- `AdminStatisticsController` 和 `AdminStatisticsService`：承接后台基础统计业务。
+- `UserRepository.findByKeyword`、`UserRepository.countAll`、`ProductRepository.countAll`、`ProductRepository.countByStatus` 和 `ProductRepository.countBySellerIds`：承接后台查询与统计所需的数据读取能力。
+
+当前前端基础能力已落地：
+
+- `frontend/package.json`：定义前端包名 `campus-trade-frontend`，提供 `dev`、`build` 和 `preview` 脚本。
+- `frontend/vite.config.ts`：配置 `@` 指向 `frontend/src`，本地开发端口为 `5173`，并将 `/api` 与 `/uploads` 代理到 `http://localhost:8080`。
+- `src/api/http.ts`：统一 Axios 请求封装，自动读取本地 JWT 并写入 `Authorization: Bearer <token>`，同时解包后端 `ApiResponse<T>`。
+- `src/stores/auth.ts`：通过 Pinia 管理 JWT、当前用户、登录、注册、当前用户加载和退出登录。
+- `src/router/index.ts`：定义公开页面、普通用户页面和管理端页面路由，并通过 `requiresAuth` 与 `roles` 控制访问。
+- `src/layouts/MainLayout.vue`：承接全站导航、角色入口和退出登录。
+- `src/views/public`：承接登录、注册、商品列表和商品详情页面。
+- `src/views/user`：承接发布商品、我的发布、我的收藏和我的交易页面。
+- `src/views/admin`：承接后台统计、商品审核、分类管理和用户管理页面。
 
 ## 7. 核心状态边界
 

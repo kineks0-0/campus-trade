@@ -48,6 +48,47 @@ CREATE TABLE IF NOT EXISTS product_images (
   INDEX idx_product_images_product_sort (product_id, sort_order)
 );
 
+CREATE TABLE IF NOT EXISTS favorites (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  product_id BIGINT NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_favorites_user_product UNIQUE (user_id, product_id),
+  INDEX idx_favorites_product (product_id)
+);
+
+CREATE TABLE IF NOT EXISTS product_messages (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  product_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  content VARCHAR(500) NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  INDEX idx_product_messages_product_created (product_id, created_at),
+  INDEX idx_product_messages_user_created (user_id, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS trade_appointments (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  product_id BIGINT NOT NULL,
+  buyer_id BIGINT NOT NULL,
+  seller_id BIGINT NOT NULL,
+  status VARCHAR(40) NOT NULL,
+  appointment_time DATETIME NOT NULL,
+  appointment_place VARCHAR(100) NOT NULL,
+  remark VARCHAR(255) NULL,
+  confirmed_at DATETIME NULL,
+  cancelled_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  INDEX idx_trade_appointments_product_status (product_id, status),
+  INDEX idx_trade_appointments_buyer_status (buyer_id, status),
+  INDEX idx_trade_appointments_seller_status (seller_id, status)
+);
+
 CREATE TABLE IF NOT EXISTS product_audit_records (
   id BIGINT NOT NULL AUTO_INCREMENT,
   product_id BIGINT NOT NULL,

@@ -8,7 +8,7 @@ import org.springframework.util.unit.DataSize
 class ProductImageUploadProperties {
 	var storagePath: String = "D:/campus-trade/uploads/products"
 	var urlPrefix: String = "/uploads/products"
-	var maxSize: DataSize = DataSize.ofMegabytes(5)
+	var maxSize: DataSize = DataSize.ofKilobytes(2560)
 	var allowedExtensions: List<String> = listOf("jpg", "png", "webp")
 
 	fun resolvedStoragePath(): Path {

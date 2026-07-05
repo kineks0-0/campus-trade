@@ -42,6 +42,7 @@ class SecurityConfig(
 				authorize.requestMatchers(HttpMethod.GET, "/api/categories", "/api/products/**").permitAll()
 				authorize.requestMatchers(HttpMethod.GET, "/uploads/products/**").permitAll()
 				authorize.requestMatchers(HttpMethod.POST, "/api/files/product-images").hasRole("USER")
+				authorize.requestMatchers(HttpMethod.POST, "/api/products/*/messages").hasRole("USER")
 				authorize.requestMatchers("/api/admin/**").hasRole("ADMIN")
 				authorize.requestMatchers("/api/user/**").hasRole("USER")
 				authorize.anyRequest().authenticated()

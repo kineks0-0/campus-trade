@@ -1,6 +1,7 @@
 package com.campustrade.campus_trade_backend.user.repository
 
 import com.campustrade.campus_trade_backend.user.domain.UserAccount
+import com.campustrade.campus_trade_backend.user.domain.UserPage
 import com.campustrade.campus_trade_backend.user.enums.UserRole
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
@@ -21,6 +22,28 @@ class InMemoryUserRepository : UserRepository {
 
 	override fun findById(id: Long): UserAccount? {
 		return usersById[id]
+	}
+
+	override fun findByKeyword(keyword: String?, page: Int, size: Int): UserPage {
+		val value = keyword?.trim()
+		val filteredUsers = usersById.values
+			.filter { user ->
+				value.isNullOrEmpty() ||
+					user.username.contains(value) ||
+					user.nickname.contains(value)
+			}
+			.sortedWith(compareByDescending<UserAccount> { user -> user.createdAt }.thenByDescending { user -> user.id })
+		val offset = (page - 1) * size
+		val records = filteredUsers.drop(offset).take(size)
+
+		return UserPage(
+			records = records,
+			total = filteredUsers.size.toLong(),
+		)
+	}
+
+	override fun countAll(): Long {
+		return usersById.size.toLong()
 	}
 
 	@Synchronized

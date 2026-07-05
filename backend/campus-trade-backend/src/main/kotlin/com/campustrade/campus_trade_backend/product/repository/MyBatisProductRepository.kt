@@ -41,6 +41,17 @@ class MyBatisProductRepository(
 		return productMapper.selectById(id)?.toDomain()
 	}
 
+	override fun findByIds(ids: List<Long>): List<Product> {
+		if (ids.isEmpty()) {
+			return emptyList()
+		}
+
+		val query = QueryWrapper<ProductEntity>()
+			.`in`(ProductColumns.ID, ids)
+
+		return productMapper.selectList(query).map(ProductEntity::toDomain)
+	}
+
 	override fun findByStatus(
 		status: ProductStatus,
 		page: Int,
@@ -50,6 +61,38 @@ class MyBatisProductRepository(
 		val total = productMapper.selectCount(countQuery)
 		val offset = (page - 1) * size
 		val listQuery = statusQuery(status)
+			.orderByDesc(ProductColumns.CREATED_AT, ProductColumns.ID)
+			.last("LIMIT $offset, $size")
+		val records = productMapper.selectList(listQuery).map(ProductEntity::toDomain)
+
+		return ProductPage(
+			records = records,
+			total = total,
+		)
+	}
+
+	override fun searchOnShelf(
+		keyword: String?,
+		categoryId: Long?,
+		minPrice: BigDecimal?,
+		maxPrice: BigDecimal?,
+		page: Int,
+		size: Int,
+	): ProductPage {
+		val countQuery = onShelfSearchQuery(
+			keyword = keyword,
+			categoryId = categoryId,
+			minPrice = minPrice,
+			maxPrice = maxPrice,
+		)
+		val total = productMapper.selectCount(countQuery)
+		val offset = (page - 1) * size
+		val listQuery = onShelfSearchQuery(
+			keyword = keyword,
+			categoryId = categoryId,
+			minPrice = minPrice,
+			maxPrice = maxPrice,
+		)
 			.orderByDesc(ProductColumns.CREATED_AT, ProductColumns.ID)
 			.last("LIMIT $offset, $size")
 		val records = productMapper.selectList(listQuery).map(ProductEntity::toDomain)
@@ -80,6 +123,29 @@ class MyBatisProductRepository(
 		)
 	}
 
+	override fun countAll(): Long {
+		return productMapper.selectCount(QueryWrapper())
+	}
+
+	override fun countByStatus(status: ProductStatus): Long {
+		return productMapper.selectCount(statusQuery(status))
+	}
+
+	override fun countBySellerIds(sellerIds: List<Long>): Map<Long, Long> {
+		if (sellerIds.isEmpty()) {
+			return emptyMap()
+		}
+
+		val query = QueryWrapper<ProductEntity>()
+			.select(ProductColumns.SELLER_ID)
+			.`in`(ProductColumns.SELLER_ID, sellerIds)
+
+		return productMapper.selectList(query)
+			.groupingBy(ProductEntity::sellerId)
+			.eachCount()
+			.mapValues { entry -> entry.value.toLong() }
+	}
+
 	override fun update(product: Product): Product {
 		val entity = ProductEntity.fromDomain(product)
 		productMapper.updateById(entity)
@@ -101,11 +167,38 @@ class MyBatisProductRepository(
 		return QueryWrapper<ProductEntity>()
 			.eq(ProductColumns.STATUS, status.name)
 	}
+
+	private fun onShelfSearchQuery(
+		keyword: String?,
+		categoryId: Long?,
+		minPrice: BigDecimal?,
+		maxPrice: BigDecimal?,
+	): QueryWrapper<ProductEntity> {
+		val query = statusQuery(ProductStatus.ON_SHELF)
+		val titleKeyword = keyword?.trim()
+		if (!titleKeyword.isNullOrEmpty()) {
+			query.like(ProductColumns.TITLE, titleKeyword)
+		}
+		if (categoryId != null) {
+			query.eq(ProductColumns.CATEGORY_ID, categoryId)
+		}
+		if (minPrice != null) {
+			query.ge(ProductColumns.PRICE, minPrice)
+		}
+		if (maxPrice != null) {
+			query.le(ProductColumns.PRICE, maxPrice)
+		}
+
+		return query
+	}
 }
 
 private object ProductColumns {
 	const val ID: String = "id"
 	const val SELLER_ID: String = "seller_id"
+	const val CATEGORY_ID: String = "category_id"
+	const val TITLE: String = "title"
+	const val PRICE: String = "price"
 	const val STATUS: String = "status"
 	const val CREATED_AT: String = "created_at"
 }
