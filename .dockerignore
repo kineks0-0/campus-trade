@@ -1,0 +1,15 @@
+.git
+.idea
+.vscode
+**/.gradle
+**/.kotlin
+**/build
+**/node_modules
+**/dist
+uploads
+*.log
+.env
+.env.*
+!*.env.example
+backend
+docs

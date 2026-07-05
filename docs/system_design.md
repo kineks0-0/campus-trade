@@ -6,6 +6,8 @@
 
 ### 后端
 
+- Docker Compose
+- Nginx
 - Spring Boot
 - Kotlin
 - Java
@@ -225,6 +227,18 @@
 - `src/views/public`：承接登录、注册、商品列表和商品详情页面。
 - `src/views/user`：承接发布商品、我的发布、我的收藏和我的交易页面。
 - `src/views/admin`：承接后台统计、商品审核、分类管理和用户管理页面。
+
+当前基础设施部署配置已落地：
+
+- `start.ps1`：作为项目根目录启动入口，负责检查 Docker Compose 与 Docker context、创建 `infra/.env` 并启动容器编排；日常启动不强制重建镜像，需要重建时使用 `-Build`。
+- `infra/docker-compose.yml`：编排 `mysql`、`redis`、`backend` 和 `web` 服务。
+- `infra/.env.example`：提供 Compose 端口、MySQL 账号密码、JWT 密钥和商品图片大小限制的环境变量模板。
+- `backend/campus-trade-backend/Dockerfile`：通过 Gradle Wrapper 构建 Spring Boot 可执行 Jar，使用 BuildKit cache mount 复用 Gradle 缓存，并在 Eclipse Temurin Java 25 JRE 镜像中运行。
+- `backend/campus-trade-backend/src/main/resources/application-docker.yaml`：定义 docker profile 下的 MySQL 服务名、容器内上传目录和 JWT 环境变量默认值。
+- `infra/nginx/Dockerfile`：通过 Node 24 Alpine 构建前端静态资源，并复制到 Nginx Alpine 镜像。
+- `infra/nginx/nginx.conf`：承接前端 History 路由回退，并将 `/api/` 与 `/uploads/` 反向代理到 `backend:8080`。
+- `mysql` 服务使用 `infra/mysql/init.sql` 初始化最小版本数据表。
+- `redis` 服务当前作为基础设施服务编排，业务缓存接入后再补充后端 Redis 访问代码。
 
 ## 7. 核心状态边界
 

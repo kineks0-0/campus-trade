@@ -349,3 +349,41 @@ docs/system_design.md:152:- 单个商品图片文件大小不超过 `5MiB`。
 - 已重新运行 `.\gradlew.bat test`。
 - 结果：`BUILD SUCCESSFUL in 25s`。
 - 结论：后端默认配置、测试覆盖和文档约束已同步到 `2.5MiB`。
+
+## 2026-07-05 启动脚本错误：Docker daemon 未运行时仍输出成功地址
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade
+.\start.ps1
+```
+
+### 错误消息
+
+```text
+unable to get image 'mysql:8.4': failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+
+CampusTrade 已提交启动命令。
+Web 入口：http://localhost:8088
+Swagger UI：http://localhost:8080/swagger-ui.html
+```
+
+### 根本原因假设
+
+`start.ps1` 只检查了 `docker` 和 `docker compose version`，没有在启动前检查 Docker daemon 是否可用；同时 PowerShell 对 `docker compose up` 这类原生命令的非零退出码不会自动终止脚本，导致启动失败后仍继续执行并输出访问地址。
+
+### 修复尝试
+
+- 在脚本中加入 Docker context 命名管道检查，当前 Docker context 指向的 Windows 命名管道不存在时提前失败。
+- 封装 Docker 命令执行结果检查，`docker compose up` 或 `docker compose ps` 非零退出码时停止脚本。
+- 增加 `-CheckOnly` 参数，用于只执行启动前检查，不触发镜像拉取和容器启动。
+
+### 验证结果
+
+- 已重新运行 PowerShell AST 语法检查。
+- 结果：`start.ps1 PowerShell AST parse OK`。
+- 已运行 `.\start.ps1 -CheckOnly`。
+- 结果：`Docker 启动前检查通过。`
+- 结论：脚本语法有效，启动前检查路径可执行；后续 `docker compose up` 和 `docker compose ps` 已改为显式检查退出码，失败时不会继续输出 Web 和 Swagger 访问地址。
