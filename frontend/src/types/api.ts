@@ -182,3 +182,18 @@ export interface AdminStatisticsOverview {
   soldProductTotal: number
   userTotal: number
 }
+
+export interface DebugStatus {
+  enabled: boolean
+  adminUsername: string | null
+  demoCategoryCount: number
+  demoUserCount: number
+  demoProductCount: number
+}
+
+export interface DebugSeedResult {
+  createdCategoryCount: number
+  createdUserCount: number
+  createdProductCount: number
+  status: DebugStatus
+}

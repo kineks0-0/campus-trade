@@ -50,4 +50,6 @@ enum class ErrorCode(
 
 	REJECT_REASON_REQUIRED(47000, "驳回原因不能为空", HttpStatus.BAD_REQUEST),
 	OFF_SHELF_REASON_REQUIRED(47001, "下架原因不能为空", HttpStatus.BAD_REQUEST),
+
+	DEBUG_TOOL_DISABLED(48000, "调试工具未启用", HttpStatus.CONFLICT),
 }

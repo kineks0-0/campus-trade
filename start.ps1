@@ -1,7 +1,10 @@
 param(
     [switch]$Build,
     [switch]$NoBuild,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [string]$ImageTag,
+    [string]$BackendImageTag,
+    [string]$WebImageTag
 )
 
 Set-StrictMode -Version Latest
@@ -76,12 +79,96 @@ function Invoke-DockerCompose {
     }
 }
 
+function Assert-CampusTradeImageTag {
+    param(
+        [string]$Name,
+        [string]$Value
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        Write-Error "$Name 不能为空。"
+    }
+
+    if ($Value -eq 'latest') {
+        Write-Error "$Name 不能使用 latest。"
+    }
+
+    if ($Value -eq 'local') {
+        return
+    }
+
+    if ($Value -cmatch '[A-Z]') {
+        Write-Error "$Name 不能包含大写字母。"
+    }
+
+    if ($Value -notmatch '^[a-z0-9][a-z0-9.-]{0,127}$') {
+        Write-Error "$Name 只能包含小写字母、数字、点和短横线，且必须以小写字母或数字开头。"
+    }
+
+    $semanticTagPattern = '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(dev|test|qa|uat|pre|prod)(-(b[1-9][0-9]*|commit-[0-9a-f]{7,40}))?(-[a-z0-9]+(-[a-z0-9]+)*)?$'
+    if ($Value -notmatch $semanticTagPattern) {
+        Write-Error "$Name 必须使用 local 或 v{major}.{minor}.{patch}-{env}[-b{buildNo}|-commit-{gitSha}|-{variant}] 格式，环境标识仅允许 dev、test、qa、uat、pre、prod。"
+    }
+}
+
+function Get-EnvFileValue {
+    param(
+        [string]$Key
+    )
+
+    if (-not (Test-Path -LiteralPath $envPath)) {
+        return $null
+    }
+
+    $keyPattern = [regex]::Escape($Key)
+    $matchedLine = Get-Content -LiteralPath $envPath | Where-Object { $_ -match "^\s*$keyPattern\s*=" } | Select-Object -Last 1
+    if ($null -eq $matchedLine) {
+        return $null
+    }
+
+    return ($matchedLine -replace "^\s*$keyPattern\s*=\s*", '').Trim().Trim('"').Trim("'")
+}
+
+function Get-EffectiveImageTag {
+    param(
+        [string]$EnvironmentVariableName
+    )
+
+    $environmentValue = [Environment]::GetEnvironmentVariable($EnvironmentVariableName, 'Process')
+    if (-not [string]::IsNullOrWhiteSpace($environmentValue)) {
+        return $environmentValue
+    }
+
+    $envFileValue = Get-EnvFileValue -Key $EnvironmentVariableName
+    if (-not [string]::IsNullOrWhiteSpace($envFileValue)) {
+        return $envFileValue
+    }
+
+    return 'local'
+}
+
 if (-not $dockerCommand) {
     Write-Error '未找到 docker 命令。请先安装 Docker Desktop 并确认 docker compose 可用。'
 }
 
 if ($Build -and $NoBuild) {
     Write-Error '不能同时使用 -Build 和 -NoBuild。'
+}
+
+if ($PSBoundParameters.ContainsKey('ImageTag')) {
+    Assert-CampusTradeImageTag -Name '统一镜像版本号' -Value $ImageTag
+    $env:CAMPUS_TRADE_BACKEND_IMAGE_TAG = $ImageTag
+    $env:CAMPUS_TRADE_WEB_IMAGE_TAG = $ImageTag
+}
+
+if ($PSBoundParameters.ContainsKey('BackendImageTag')) {
+    Assert-CampusTradeImageTag -Name '后端镜像版本号' -Value $BackendImageTag
+    $env:CAMPUS_TRADE_BACKEND_IMAGE_TAG = $BackendImageTag
+}
+
+if ($PSBoundParameters.ContainsKey('WebImageTag')) {
+    Assert-CampusTradeImageTag -Name '前端镜像版本号' -Value $WebImageTag
+    $env:CAMPUS_TRADE_WEB_IMAGE_TAG = $WebImageTag
 }
 
 Invoke-DockerCheck `
@@ -117,8 +204,15 @@ if (-not (Test-Path -LiteralPath $envPath)) {
     Write-Host "已创建环境变量文件：$envPath"
 }
 
+$effectiveBackendImageTag = Get-EffectiveImageTag -EnvironmentVariableName 'CAMPUS_TRADE_BACKEND_IMAGE_TAG'
+$effectiveWebImageTag = Get-EffectiveImageTag -EnvironmentVariableName 'CAMPUS_TRADE_WEB_IMAGE_TAG'
+Assert-CampusTradeImageTag -Name '后端镜像版本号' -Value $effectiveBackendImageTag
+Assert-CampusTradeImageTag -Name '前端镜像版本号' -Value $effectiveWebImageTag
+
 if ($CheckOnly) {
     Write-Host 'Docker 启动前检查通过。'
+    Write-Host "后端镜像版本号：$effectiveBackendImageTag"
+    Write-Host "前端镜像版本号：$effectiveWebImageTag"
     return
 }
 
@@ -140,5 +234,7 @@ try {
 
 Write-Host ''
 Write-Host 'CampusTrade 启动完成。'
+Write-Host "后端镜像版本号：$effectiveBackendImageTag"
+Write-Host "前端镜像版本号：$effectiveWebImageTag"
 Write-Host 'Web 入口：http://localhost:8088'
 Write-Host 'Swagger UI：http://localhost:8080/swagger-ui.html'

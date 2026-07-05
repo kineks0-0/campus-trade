@@ -14,6 +14,12 @@ campus-trade:
   jwt:
     secret: campus-trade-local-development-secret-change-me
     expiration-seconds: 7200
+  debug:
+    enabled: ${CAMPUS_TRADE_DEBUG_ENABLED:false}
+    admin:
+      username: ${CAMPUS_TRADE_DEBUG_ADMIN_USERNAME:admin}
+      password: ${CAMPUS_TRADE_DEBUG_ADMIN_PASSWORD:CampusTrade@2026}
+      nickname: ${CAMPUS_TRADE_DEBUG_ADMIN_NICKNAME:系统管理员}
   upload:
     product-image:
       storage-path: ${CAMPUS_TRADE_PRODUCT_IMAGE_STORAGE_PATH:D:/campus-trade/uploads/products}

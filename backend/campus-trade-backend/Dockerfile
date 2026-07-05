@@ -12,6 +12,9 @@ RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar
 
 FROM eclipse-temurin:25-jre
 
+ARG IMAGE_TAG=local
+LABEL org.opencontainers.image.version=$IMAGE_TAG
+
 WORKDIR /app
 RUN mkdir -p /data/uploads/products
 COPY --from=build /workspace/build/libs/*.jar /app/campus-trade-backend.jar

@@ -25,6 +25,13 @@ Thumbs.db
 # Logs
 *.log
 
+# Python
+__pycache__/
+*.pyc
+
+# Local data exports
+backups/
+
 # Environment files
 .env
 .env.*

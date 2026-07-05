@@ -4,6 +4,8 @@ import type {
   AdminProductDetail,
   AdminStatisticsOverview,
   AdminUser,
+  DebugSeedResult,
+  DebugStatus,
   PageResponse,
   ProductStatus,
   ProductStatusResult,
@@ -22,6 +24,20 @@ export function getAdminStatisticsOverview(): Promise<AdminStatisticsOverview> {
   return request<AdminStatisticsOverview>({
     url: '/api/admin/statistics/overview',
     method: 'GET',
+  })
+}
+
+export function getDebugStatus(): Promise<DebugStatus> {
+  return request<DebugStatus>({
+    url: '/api/admin/debug/status',
+    method: 'GET',
+  })
+}
+
+export function seedDebugData(): Promise<DebugSeedResult> {
+  return request<DebugSeedResult>({
+    url: '/api/admin/debug/seed',
+    method: 'POST',
   })
 }
 

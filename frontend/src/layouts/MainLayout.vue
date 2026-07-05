@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import {
   Collection,
@@ -13,22 +13,54 @@ import {
   Tickets,
   User,
 } from '@element-plus/icons-vue'
+import { getDebugStatus } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const debugEnabled = ref(false)
 
 const title = computed<string>(() => route.meta.title ?? 'CampusTrade')
 const userLabel = computed<string>(() => authStore.user?.nickname ?? authStore.user?.username ?? '')
 
-onMounted(() => {
-  if (authStore.token && !authStore.user) {
-    void authStore.loadCurrentUser()
+async function loadDebugStatus(): Promise<void> {
+  if (!authStore.isAdmin) {
+    debugEnabled.value = false
+    return
   }
+
+  try {
+    const status = await getDebugStatus()
+    debugEnabled.value = status.enabled
+  } catch {
+    debugEnabled.value = false
+  }
+}
+
+onMounted(async () => {
+  if (authStore.token && !authStore.user) {
+    await authStore.loadCurrentUser()
+  }
+  await loadDebugStatus()
 })
 
+watch(
+  () => authStore.user?.role,
+  () => {
+    void loadDebugStatus()
+  },
+)
+
+watch(
+  () => authStore.token,
+  () => {
+    void loadDebugStatus()
+  },
+)
+
 function logout(): void {
+  debugEnabled.value = false
   authStore.logout()
   void router.push('/products')
 }
@@ -78,6 +110,10 @@ function logout(): void {
         <RouterLink v-if="authStore.isAdmin" to="/admin/users">
           <el-icon><User /></el-icon>
           <span>用户</span>
+        </RouterLink>
+        <RouterLink v-if="authStore.isAdmin && debugEnabled" to="/admin/debug">
+          <el-icon><Setting /></el-icon>
+          <span>调试</span>
         </RouterLink>
       </nav>
 

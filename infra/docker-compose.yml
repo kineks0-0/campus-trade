@@ -54,11 +54,13 @@ services:
       start_period: 10s
 
   backend:
-    image: campus-trade-backend:local
+    image: campus-trade-backend:${CAMPUS_TRADE_BACKEND_IMAGE_TAG:-local}
     container_name: campus-trade-backend
     build:
       context: ../backend/campus-trade-backend
       dockerfile: Dockerfile
+      args:
+        IMAGE_TAG: ${CAMPUS_TRADE_BACKEND_IMAGE_TAG:-local}
     depends_on:
       mysql:
         condition: service_healthy
@@ -72,6 +74,10 @@ services:
       CAMPUS_TRADE_DATASOURCE_PASSWORD: ${CAMPUS_TRADE_DATASOURCE_PASSWORD:-campus_trade_password}
       CAMPUS_TRADE_JWT_SECRET: ${CAMPUS_TRADE_JWT_SECRET:-campus-trade-docker-development-secret-change-me}
       CAMPUS_TRADE_JWT_EXPIRATION_SECONDS: ${CAMPUS_TRADE_JWT_EXPIRATION_SECONDS:-7200}
+      CAMPUS_TRADE_DEBUG_ENABLED: ${CAMPUS_TRADE_DEBUG_ENABLED:-true}
+      CAMPUS_TRADE_DEBUG_ADMIN_USERNAME: ${CAMPUS_TRADE_DEBUG_ADMIN_USERNAME:-admin}
+      CAMPUS_TRADE_DEBUG_ADMIN_PASSWORD: ${CAMPUS_TRADE_DEBUG_ADMIN_PASSWORD:-CampusTrade@2026}
+      CAMPUS_TRADE_DEBUG_ADMIN_NICKNAME: ${CAMPUS_TRADE_DEBUG_ADMIN_NICKNAME:-系统管理员}
       CAMPUS_TRADE_PRODUCT_IMAGE_STORAGE_PATH: /data/uploads/products
       CAMPUS_TRADE_PRODUCT_IMAGE_URL_PREFIX: /uploads/products
       CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE: ${CAMPUS_TRADE_PRODUCT_IMAGE_MAX_SIZE:-2560KB}
@@ -81,11 +87,13 @@ services:
       - product_uploads:/data/uploads/products
 
   web:
-    image: campus-trade-web:local
+    image: campus-trade-web:${CAMPUS_TRADE_WEB_IMAGE_TAG:-local}
     container_name: campus-trade-web
     build:
       context: ..
       dockerfile: infra/nginx/Dockerfile
+      args:
+        IMAGE_TAG: ${CAMPUS_TRADE_WEB_IMAGE_TAG:-local}
     depends_on:
       backend:
         condition: service_started

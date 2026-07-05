@@ -475,6 +475,19 @@ h2 {
   color: var(--accent-strong);
 }
 
+.debug-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.debug-alert,
+.debug-result-card {
+  margin-bottom: 16px;
+}
+
 .drawer-content {
   display: grid;
   gap: 14px;

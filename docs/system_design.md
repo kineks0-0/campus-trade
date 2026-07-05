@@ -65,6 +65,7 @@
 - 留言模块
 - 交易预约模块
 - 后台统计模块
+- 本地调试模块
 
 ## 4. 数据模型边界
 
@@ -216,6 +217,15 @@
 - `AdminStatisticsController` 和 `AdminStatisticsService`：承接后台基础统计业务。
 - `UserRepository.findByKeyword`、`UserRepository.countAll`、`ProductRepository.countAll`、`ProductRepository.countByStatus` 和 `ProductRepository.countBySellerIds`：承接后台查询与统计所需的数据读取能力。
 
+当前本地调试能力已落地：
+
+- `campus-trade.debug.enabled`：控制本地调试工具是否启用，默认关闭。
+- `campus-trade.debug.admin.*`：配置调试管理员账号、密码和昵称。
+- `DebugDataInitializer`：在调试启用且管理员账号不存在时补齐管理员账户，密码通过 `PasswordEncoder` 写入 BCrypt 哈希。
+- `GET /api/admin/debug/status`：管理员查询调试工具启用状态和演示数据摘要。
+- `POST /api/admin/debug/seed`：管理员幂等创建演示分类、演示用户和演示商品。
+- 调试工具关闭时不会创建管理员账户，填充演示数据接口返回 `DEBUG_TOOL_DISABLED`。
+
 当前前端基础能力已落地：
 
 - `frontend/package.json`：定义前端包名 `campus-trade-frontend`，提供 `dev`、`build` 和 `preview` 脚本。
@@ -226,19 +236,35 @@
 - `src/layouts/MainLayout.vue`：承接全站导航、角色入口和退出登录。
 - `src/views/public`：承接登录、注册、商品列表和商品详情页面。
 - `src/views/user`：承接发布商品、我的发布、我的收藏和我的交易页面。
-- `src/views/admin`：承接后台统计、商品审核、分类管理和用户管理页面。
+- `src/views/admin`：承接后台统计、商品审核、分类管理、用户管理和调试面板页面。
 
 当前基础设施部署配置已落地：
 
-- `start.ps1`：作为项目根目录启动入口，负责检查 Docker Compose 与 Docker context、创建 `infra/.env` 并启动容器编排；日常启动不强制重建镜像，需要重建时使用 `-Build`。
-- `infra/docker-compose.yml`：编排 `mysql`、`redis`、`backend` 和 `web` 服务。
-- `infra/.env.example`：提供 Compose 端口、MySQL 账号密码、JWT 密钥和商品图片大小限制的环境变量模板。
-- `backend/campus-trade-backend/Dockerfile`：通过 Gradle Wrapper 构建 Spring Boot 可执行 Jar，使用 BuildKit cache mount 复用 Gradle 缓存，并在 Eclipse Temurin Java 25 JRE 镜像中运行。
+- `start.ps1`：作为项目根目录启动入口，负责检查 Docker Compose 与 Docker context、创建 `infra/.env` 并启动容器编排；日常启动不强制重建镜像，需要重建时使用 `-Build`，需要指定镜像部署版本时使用 `-ImageTag`、`-BackendImageTag` 或 `-WebImageTag`。
+- `manage.py`：作为项目根目录本地数据管理入口，负责查看 Compose 状态、导出 MySQL/Redis/商品上传文件、清理数据卷并重建容器。
+- `infra/docker-compose.yml`：编排 `mysql`、`redis`、`backend` 和 `web` 服务；后端和前端镜像分别通过 `CAMPUS_TRADE_BACKEND_IMAGE_TAG` 与 `CAMPUS_TRADE_WEB_IMAGE_TAG` 设置 tag。
+- `infra/.env.example`：提供 Compose 端口、前后端镜像 tag、MySQL 账号密码、JWT 密钥、商品图片大小限制和本地调试工具的环境变量模板。
+- `backend/campus-trade-backend/Dockerfile`：通过 Gradle Wrapper 构建 Spring Boot 可执行 Jar，使用 BuildKit cache mount 复用 Gradle 缓存，并在 Eclipse Temurin Java 25 JRE 镜像中运行；镜像版本信息只作为 `org.opencontainers.image.version` 元数据写入，不在 Dockerfile 中声明镜像 tag。
 - `backend/campus-trade-backend/src/main/resources/application-docker.yaml`：定义 docker profile 下的 MySQL 服务名、容器内上传目录和 JWT 环境变量默认值。
 - `infra/nginx/Dockerfile`：通过 Node 24 Alpine 构建前端静态资源，并复制到 Nginx Alpine 镜像。
 - `infra/nginx/nginx.conf`：承接前端 History 路由回退，并将 `/api/` 与 `/uploads/` 反向代理到 `backend:8080`。
 - `mysql` 服务使用 `infra/mysql/init.sql` 初始化最小版本数据表。
 - `redis` 服务当前作为基础设施服务编排，业务缓存接入后再补充后端 Redis 访问代码。
+
+当前 Docker 镜像版本边界：
+
+- 后端 Gradle `version` 和前端 `package.json` 的 `version` 只表示各自项目版本。
+- Docker 镜像 tag 是部署版本，统一由 `CAMPUS_TRADE_BACKEND_IMAGE_TAG` 和 `CAMPUS_TRADE_WEB_IMAGE_TAG` 控制，不从后端或前端项目版本自动派生。
+- 本地开发默认 tag 为 `local`；验收和发布 tag 使用 `v{major}.{minor}.{patch}-{env}[-b{buildNo}|-commit-{gitSha}|-{variant}]`，环境标识仅允许 `dev`、`test`、`qa`、`uat`、`pre`、`prod`。
+- 生产和验收部署禁止使用 `latest`；同一个已发布 tag 不允许覆盖，代码变更后必须递增构建号、Git hash 或修订号。
+
+当前本地容器数据管理边界：
+
+- `manage.py export` 导出 MySQL `campus_trade` 数据库、Redis `/data` 目录和后端 `/data/uploads/products` 商品上传目录，输出到 `backups/yyyyMMdd-HHmmss/`。
+- `manage.py reset-data --yes` 删除 Compose 容器与数据卷，并使用现有镜像启动干净环境。
+- `manage.py reset-stack --yes` 删除 Compose 容器与数据卷，并重新构建镜像后启动干净环境。
+- 重置类命令均不保留 MySQL、Redis 和商品上传文件数据卷，且必须显式传入 `--yes`。
+- `backups/` 是本地导出目录，不进入 Git。
 
 ## 7. 核心状态边界
 

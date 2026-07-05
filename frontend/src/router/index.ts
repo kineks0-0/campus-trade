@@ -91,6 +91,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/AdminUsersView.vue'),
         meta: { title: '用户管理', requiresAuth: true, roles: ['ADMIN'] },
       },
+      {
+        path: 'admin/debug',
+        name: 'admin-debug',
+        component: () => import('@/views/admin/AdminDebugView.vue'),
+        meta: { title: '调试面板', requiresAuth: true, roles: ['ADMIN'] },
+      },
     ],
   },
 ]

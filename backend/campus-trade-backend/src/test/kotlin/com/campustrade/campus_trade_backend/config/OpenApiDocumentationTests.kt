@@ -36,6 +36,8 @@ class OpenApiDocumentationTests {
 			.andExpect(jsonPath("$.paths['/api/user/trade-appointments/{appointmentId}/complete'].patch.summary").value("确认交易完成"))
 			.andExpect(jsonPath("$.paths['/api/admin/users'].get.summary").value("查询用户列表"))
 			.andExpect(jsonPath("$.paths['/api/admin/statistics/overview'].get.summary").value("查询后台基础统计"))
+			.andExpect(jsonPath("$.paths['/api/admin/debug/status'].get.summary").value("查询调试状态"))
+			.andExpect(jsonPath("$.paths['/api/admin/debug/seed'].post.summary").value("填充演示数据"))
 			.andExpect(jsonPath("$.paths['/api/user/products'].post.summary").value("发布商品"))
 			.andExpect(jsonPath("$.paths['/api/admin/products/pending-review'].get.summary").value("查询待审核商品"))
 			.andExpect(jsonPath("$.paths['/api/admin/products/{productId}/approve'].patch.summary").value("通过商品审核"))
