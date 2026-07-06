@@ -12,6 +12,7 @@ import com.campustrade.campus_trade_backend.user.domain.UserAccount
 import com.campustrade.campus_trade_backend.user.enums.UserRole
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import kotlin.test.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -27,7 +28,11 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@SpringBootTest
+@SpringBootTest(
+	properties = [
+		"spring.datasource.url=jdbc:h2:mem:campus_trade_user_product;MODE=MySQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1",
+	],
+)
 @AutoConfigureMockMvc
 class UserProductControllerTests {
 	@Autowired
@@ -50,9 +55,12 @@ class UserProductControllerTests {
 
 	@BeforeEach
 	fun cleanProducts(): Unit {
+		jdbcTemplate.execute("DELETE FROM platform_settings")
+		jdbcTemplate.execute("DELETE FROM product_audit_records")
 		jdbcTemplate.execute("DELETE FROM product_images")
 		jdbcTemplate.execute("DELETE FROM products")
 		jdbcTemplate.execute("DELETE FROM product_categories")
+		jdbcTemplate.execute("DELETE FROM users")
 	}
 
 	@Test
@@ -82,6 +90,40 @@ class UserProductControllerTests {
 			.andExpect(jsonPath("$.data.records[0].title").value(title))
 			.andExpect(jsonPath("$.data.records[0].status").value("PENDING_REVIEW"))
 			.andExpect(jsonPath("$.data.records[0].coverImageUrl").value("/uploads/products/test-cover.jpg"))
+	}
+
+	@Test
+	fun publishProductAutoApprovesWhenPlatformSettingEnabled(): Unit {
+		insertUser(id = USER_ID, username = "seller", nickname = "卖家")
+		val categoryId = insertCategory(enabled = true)
+		val title = uniqueTitle("auto")
+		insertAutoApprovalSettings(adminId = ADMIN_ID)
+
+		mockMvc.perform(
+			post("/api/user/products")
+				.header(HttpHeaders.AUTHORIZATION, bearerToken(UserRole.USER, USER_ID))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(publishJson(categoryId = categoryId, title = title)),
+		)
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.code").value(0))
+			.andExpect(jsonPath("$.data.status").value("ON_SHELF"))
+
+		val productId = productIdByTitle(title)
+		mockMvc.perform(
+			get("/api/products")
+				.param("keyword", title)
+				.param("page", "1")
+				.param("size", "10"),
+		)
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.total").value(1))
+			.andExpect(jsonPath("$.data.records[0].id").value(productId))
+			.andExpect(jsonPath("$.data.records[0].title").value(title))
+			.andExpect(jsonPath("$.data.records[0].status").value("ON_SHELF"))
+
+		assertEquals("ON_SHELF", productStatus(productId))
+		assertEquals(1L, autoApprovalRecordCount(productId = productId, auditorId = ADMIN_ID))
 	}
 
 	@Test
@@ -281,6 +323,76 @@ class UserProductControllerTests {
 		)
 		productImageMapper.insert(image)
 		return productId
+	}
+
+	private fun insertUser(id: Long, username: String, nickname: String): Unit {
+		val now = LocalDateTime.now()
+		jdbcTemplate.update(
+			"""
+			INSERT INTO users (id, username, password_hash, nickname, role, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			""".trimIndent(),
+			id,
+			username,
+			"unused",
+			nickname,
+			UserRole.USER.name,
+			now,
+			now,
+		)
+	}
+
+	private fun insertAutoApprovalSettings(adminId: Long): Unit {
+		val now = LocalDateTime.now()
+		jdbcTemplate.update(
+			"""
+			INSERT INTO platform_settings (
+			  id,
+			  auto_approve_product_review,
+			  product_review_updated_by,
+			  created_at,
+			  updated_at
+			)
+			VALUES (1, 1, ?, ?, ?)
+			""".trimIndent(),
+			adminId,
+			now,
+			now,
+		)
+	}
+
+	private fun productIdByTitle(title: String): Long {
+		return jdbcTemplate.queryForObject(
+			"SELECT id FROM products WHERE title = ?",
+			Long::class.java,
+			title,
+		) ?: error("Product id must exist")
+	}
+
+	private fun productStatus(productId: Long): String {
+		return jdbcTemplate.queryForObject(
+			"SELECT status FROM products WHERE id = ?",
+			String::class.java,
+			productId,
+		) ?: error("Product status must exist")
+	}
+
+	private fun autoApprovalRecordCount(productId: Long, auditorId: Long): Long {
+		return jdbcTemplate.queryForObject(
+			"""
+			SELECT COUNT(*)
+			FROM product_audit_records
+			WHERE product_id = ?
+			  AND auditor_id = ?
+			  AND action_type = 'APPROVE'
+			  AND from_status = 'PENDING_REVIEW'
+			  AND to_status = 'ON_SHELF'
+			  AND reason = '自动通过商品审批'
+			""".trimIndent(),
+			Long::class.java,
+			productId,
+			auditorId,
+		) ?: 0L
 	}
 
 	private fun bearerToken(role: UserRole, userId: Long): String {

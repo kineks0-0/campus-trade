@@ -111,6 +111,10 @@ function logout(): void {
           <el-icon><User /></el-icon>
           <span>用户</span>
         </RouterLink>
+        <RouterLink v-if="authStore.isAdmin" to="/admin/settings">
+          <el-icon><Setting /></el-icon>
+          <span>设置</span>
+        </RouterLink>
         <RouterLink v-if="authStore.isAdmin && debugEnabled" to="/admin/debug">
           <el-icon><Setting /></el-icon>
           <span>调试</span>

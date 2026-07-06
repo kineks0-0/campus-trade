@@ -6,13 +6,16 @@ import com.campustrade.campus_trade_backend.common.error.ErrorCode
 import com.campustrade.campus_trade_backend.common.response.PageResponse
 import com.campustrade.campus_trade_backend.product.domain.Product
 import com.campustrade.campus_trade_backend.product.dto.ProductPublishRequest
+import com.campustrade.campus_trade_backend.product.enums.ProductAuditActionType
 import com.campustrade.campus_trade_backend.product.enums.ProductStatus
+import com.campustrade.campus_trade_backend.product.repository.ProductAuditRecordRepository
 import com.campustrade.campus_trade_backend.product.repository.ProductImageRepository
 import com.campustrade.campus_trade_backend.product.repository.ProductRepository
 import com.campustrade.campus_trade_backend.product.vo.MyProductListItemResponse
 import com.campustrade.campus_trade_backend.product.vo.ProductOffShelfResponse
 import com.campustrade.campus_trade_backend.product.vo.ProductPublishResponse
 import com.campustrade.campus_trade_backend.security.AuthenticatedUserPrincipal
+import com.campustrade.campus_trade_backend.settings.service.PlatformSettingsService
 import com.campustrade.campus_trade_backend.user.enums.UserRole
 import java.time.LocalDateTime
 import org.springframework.stereotype.Service
@@ -23,6 +26,8 @@ class ProductService(
 	private val productCategoryRepository: ProductCategoryRepository,
 	private val productRepository: ProductRepository,
 	private val productImageRepository: ProductImageRepository,
+	private val productAuditRecordRepository: ProductAuditRecordRepository,
+	private val platformSettingsService: PlatformSettingsService,
 ) {
 	@Transactional
 	fun publishProduct(
@@ -52,7 +57,7 @@ class ProductService(
 			now = now,
 		)
 
-		return ProductPublishResponse.from(product)
+		return ProductPublishResponse.from(applyAutoApprovalIfEnabled(product = product, now = now))
 	}
 
 	@Transactional(readOnly = true)
@@ -141,5 +146,37 @@ class ProductService(
 		return productImageRepository.findByProductIds(productIds)
 			.groupBy { image -> image.productId }
 			.mapValues { entry -> entry.value.first().imageUrl }
+	}
+
+	private fun applyAutoApprovalIfEnabled(product: Product, now: LocalDateTime): Product {
+		val settings = platformSettingsService.currentSettings()
+		if (!settings.autoApproveProductReview) {
+			return product
+		}
+
+		val auditorId = requireNotNull(settings.productReviewUpdatedBy) {
+			"Product review auto approval auditor must exist when enabled"
+		}
+		val approvedProduct = productRepository.update(
+			product.copy(
+				status = ProductStatus.ON_SHELF,
+				updatedAt = now,
+			),
+		)
+		productAuditRecordRepository.save(
+			productId = product.id,
+			auditorId = auditorId,
+			actionType = ProductAuditActionType.APPROVE,
+			fromStatus = ProductStatus.PENDING_REVIEW,
+			toStatus = ProductStatus.ON_SHELF,
+			reason = AUTO_APPROVAL_REASON,
+			now = now,
+		)
+
+		return approvedProduct
+	}
+
+	private companion object {
+		private const val AUTO_APPROVAL_REASON: String = "自动通过商品审批"
 	}
 }

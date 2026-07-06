@@ -488,6 +488,18 @@ h2 {
   margin-bottom: 16px;
 }
 
+.settings-card {
+  max-width: 720px;
+}
+
+.settings-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+}
+
 .drawer-content {
   display: grid;
   gap: 14px;

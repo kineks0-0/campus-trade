@@ -7,6 +7,7 @@ import type {
   DebugSeedResult,
   DebugStatus,
   PageResponse,
+  PlatformSettings,
   ProductStatus,
   ProductStatusResult,
 } from '@/types/api'
@@ -20,10 +21,29 @@ export interface AdminUserListParams extends AdminPageParams {
   keyword?: string
 }
 
+export interface PlatformSettingsSaveRequest {
+  autoApproveProductReview: boolean
+}
+
 export function getAdminStatisticsOverview(): Promise<AdminStatisticsOverview> {
   return request<AdminStatisticsOverview>({
     url: '/api/admin/statistics/overview',
     method: 'GET',
+  })
+}
+
+export function getPlatformSettings(): Promise<PlatformSettings> {
+  return request<PlatformSettings>({
+    url: '/api/admin/settings',
+    method: 'GET',
+  })
+}
+
+export function updatePlatformSettings(data: PlatformSettingsSaveRequest): Promise<PlatformSettings> {
+  return request<PlatformSettings>({
+    url: '/api/admin/settings',
+    method: 'PUT',
+    data,
   })
 }
 

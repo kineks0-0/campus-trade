@@ -65,6 +65,7 @@
 - 留言模块
 - 交易预约模块
 - 后台统计模块
+- 平台设置模块
 - 本地调试模块
 
 ## 4. 数据模型边界
@@ -79,6 +80,7 @@
 - `product_messages`
 - `trade_appointments`
 - `product_audit_records`
+- `platform_settings`
 
 字段、索引、枚举值和实体关系以 [数据库设计](./数据库设计.md) 为准。
 
@@ -142,7 +144,8 @@
 
 当前商品发布能力已落地：
 
-- `POST /api/user/products`：普通用户发布商品，新商品固定进入 `PENDING_REVIEW`。
+- `POST /api/user/products`：普通用户发布商品，默认进入 `PENDING_REVIEW`。
+- 平台设置 `autoApproveProductReview` 开启时，新发布商品会在同一事务内自动流转为 `ON_SHELF`，并写入 `product_audit_records` 审核记录。
 - `GET /api/user/products`：普通用户分页查询自己的发布，支持按商品状态筛选。
 - `PATCH /api/user/products/{productId}/off-shelf`：普通用户下架自己发布且处于 `ON_SHELF` 状态的商品。
 - 发布商品时校验商品分类存在且启用。
@@ -217,6 +220,15 @@
 - `AdminStatisticsController` 和 `AdminStatisticsService`：承接后台基础统计业务。
 - `UserRepository.findByKeyword`、`UserRepository.countAll`、`ProductRepository.countAll`、`ProductRepository.countByStatus` 和 `ProductRepository.countBySellerIds`：承接后台查询与统计所需的数据读取能力。
 
+当前平台设置能力已落地：
+
+- `GET /api/admin/settings`：管理员查询平台设置。
+- `PUT /api/admin/settings`：管理员更新平台设置。
+- `platform_settings`：固定使用 `id = 1` 保存平台设置。
+- `autoApproveProductReview`：默认关闭；开启后仅影响新发布商品，不处理已有待审核商品。
+- `productReviewUpdatedBy`：记录最后开启商品自动审批的管理员 ID，用于自动审批审核记录的 `auditor_id`。
+- `AdminSettingsController`、`PlatformSettingsService`、`PlatformSettingsRepository` 和 `MyBatisPlatformSettingsRepository`：承接平台设置接口、权限校验和持久化访问。
+
 当前本地调试能力已落地：
 
 - `campus-trade.debug.enabled`：控制本地调试工具是否启用，默认关闭。
@@ -236,7 +248,7 @@
 - `src/layouts/MainLayout.vue`：承接全站导航、角色入口和退出登录。
 - `src/views/public`：承接登录、注册、商品列表和商品详情页面。
 - `src/views/user`：承接发布商品、我的发布、我的收藏和我的交易页面。
-- `src/views/admin`：承接后台统计、商品审核、分类管理、用户管理和调试面板页面。
+- `src/views/admin`：承接后台统计、商品审核、分类管理、用户管理、平台设置和调试面板页面。
 
 当前基础设施部署配置已落地：
 
@@ -291,7 +303,8 @@
 
 ### 商品状态流转
 
-- 新发布商品只能进入待审核状态。
+- 新发布商品默认进入待审核状态。
+- 平台自动审批开启时，新发布商品可以在发布事务内自动进入已上架状态，并写入审核记录。
 - 待审核商品只能由管理员处理为已上架或已驳回。
 - 已上架商品可以由商品发布者下架，也可以由管理员下架。
 - 已上架商品在交易完成后进入已交易状态。
@@ -337,7 +350,7 @@
 
 ### 管理员
 
-- 可以执行商品审核、商品驳回、违规商品下架、分类管理、用户查看和后台数据统计操作。
+- 可以执行商品审核、商品驳回、违规商品下架、分类管理、用户查看、平台设置和后台数据统计操作。
 - 不作为普通交易用户参与商品发布、收藏、留言和交易预约流程。
 
 ## 11. 后续维护规则

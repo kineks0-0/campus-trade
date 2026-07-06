@@ -183,6 +183,10 @@ export interface AdminStatisticsOverview {
   userTotal: number
 }
 
+export interface PlatformSettings {
+  autoApproveProductReview: boolean
+}
+
 export interface DebugStatus {
   enabled: boolean
   adminUsername: string | null

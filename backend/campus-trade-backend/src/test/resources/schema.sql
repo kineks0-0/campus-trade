@@ -120,3 +120,11 @@ CREATE INDEX IF NOT EXISTS idx_product_audit_records_product_created
 
 CREATE INDEX IF NOT EXISTS idx_product_audit_records_auditor_created
   ON product_audit_records (auditor_id, created_at);
+
+CREATE TABLE IF NOT EXISTS platform_settings (
+  id BIGINT PRIMARY KEY,
+  auto_approve_product_review TINYINT(1) NOT NULL DEFAULT 0,
+  product_review_updated_by BIGINT,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL
+);
