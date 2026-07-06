@@ -387,3 +387,35 @@ Swagger UI：http://localhost:8080/swagger-ui.html
 - 已运行 `.\start.ps1 -CheckOnly`。
 - 结果：`Docker 启动前检查通过。`
 - 结论：脚本语法有效，启动前检查路径可执行；后续 `docker compose up` 和 `docker compose ps` 已改为显式检查退出码，失败时不会继续输出 Web 和 Swagger 访问地址。
+
+## 2026-07-07 本地运维脚本错误：Windows Docker 命名管道忙碌时输出 Python 堆栈
+
+### 复现命令
+
+```powershell
+cd D:\campus-trade
+py .\manage.py check
+```
+
+### 错误消息
+
+```text
+OSError: [WinError 231] 所有的管道范例都在使用中。: '\\\\.\\pipe\\dockerDesktopLinuxEngine'
+```
+
+### 根本原因假设
+
+`manage.py` 使用 `Path.exists()` 检查 Docker Desktop 命名管道时，Windows 在管道存在但实例忙碌的情况下抛出 `WinError 231`。该状态说明命名管道路径存在，不应作为“找不到 Docker daemon 命名管道”处理。
+
+### 修复尝试
+
+- 增加命名管道存在性检查函数。
+- 将已复现的 `WinError 231` 视为命名管道存在，避免向用户输出 Python 堆栈。
+
+### 验证结果
+
+- 已重新运行 `py -m py_compile .\manage.py`。
+- 已重新运行 `py .\manage.py check` 和 `.\start.ps1 -CheckOnly`。
+- 结果：均通过，未再输出 Python 堆栈。
+- 已运行 `py .\manage.py up --no-build` 和 `.\start.ps1 -NoBuild`。
+- 结果：均成功复用现有容器并输出服务状态。

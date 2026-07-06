@@ -13,12 +13,15 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent
 INFRA_DIR = REPO_ROOT / "infra"
 ENV_FILE = INFRA_DIR / ".env"
+ENV_EXAMPLE_FILE = INFRA_DIR / ".env.example"
 DEFAULT_MYSQL_DATABASE = "campus_trade"
 MYSQL_CONTAINER = "campus-trade-mysql"
 REDIS_CONTAINER = "campus-trade-redis"
 BACKEND_CONTAINER = "campus-trade-backend"
 WEB_CONTAINER = "campus-trade-web"
 COMPOSE_PROJECT = "campus-trade"
+DEFAULT_WEB_PORT = "8088"
+DEFAULT_BACKEND_PORT = "8080"
 SEMANTIC_IMAGE_TAG_PATTERN = re.compile(
     r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"-(dev|test|qa|uat|pre|prod)"
@@ -31,6 +34,15 @@ class ManageError(RuntimeError):
     pass
 
 
+def is_named_pipe_present(pipe_path: str) -> bool:
+    try:
+        return Path(pipe_path).exists()
+    except OSError as error:
+        if getattr(error, "winerror", None) == 231:
+            return True
+        raise
+
+
 def run_command(
     command: list[str],
     *,
@@ -38,24 +50,30 @@ def run_command(
     env: dict[str, str] | None = None,
     capture: bool = False,
     stdout_file: Path | None = None,
+    timeout_seconds: int | None = None,
+    timeout_message: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    print(f"> {' '.join(command)}")
+    print(f"> {' '.join(command)}", flush=True)
     stdout_target = subprocess.PIPE if capture else None
     if stdout_file is not None:
         stdout_target = stdout_file.open("wb")
 
     try:
-        result = subprocess.run(
-            command,
-            cwd=cwd,
-            env=env,
-            check=False,
-            text=capture,
-            encoding="utf-8" if capture else None,
-            errors="replace" if capture else None,
-            stdout=stdout_target,
-            stderr=subprocess.PIPE,
-        )
+        try:
+            result = subprocess.run(
+                command,
+                cwd=cwd,
+                env=env,
+                check=False,
+                text=capture,
+                encoding="utf-8" if capture else None,
+                errors="replace" if capture else None,
+                stdout=stdout_target,
+                stderr=subprocess.PIPE,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise ManageError(timeout_message or f"命令执行超时：{' '.join(command)}") from error
     finally:
         if stdout_file is not None and stdout_target is not None:
             stdout_target.close()
@@ -69,6 +87,46 @@ def run_command(
 
 def compose_command(arguments: list[str], *, env: dict[str, str] | None = None, capture: bool = False) -> subprocess.CompletedProcess[str]:
     return run_command(["docker", "compose", *arguments], cwd=INFRA_DIR, env=env, capture=capture)
+
+
+def ensure_docker_ready() -> None:
+    if shutil.which("docker") is None:
+        raise ManageError("未找到 docker 命令。请先安装 Docker Desktop 并确认 docker compose 可用。")
+
+    run_command(
+        ["docker", "compose", "version"],
+        capture=True,
+        timeout_seconds=10,
+        timeout_message="docker compose 检查超时。请确认 Docker Desktop 已正常启动。",
+    )
+    docker_host = run_command(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+        capture=True,
+        timeout_seconds=10,
+        timeout_message="Docker context 检查超时。请确认 Docker Desktop 已正常启动。",
+    ).stdout.strip()
+
+    pipe_prefix = "npipe:////./pipe/"
+    if docker_host.startswith(pipe_prefix):
+        pipe_name = docker_host[len(pipe_prefix):]
+        pipe_path = rf"\\.\pipe\{pipe_name}"
+        if not is_named_pipe_present(pipe_path):
+            raise ManageError(
+                "Docker daemon 不可用。"
+                f"当前 Docker context 指向 {docker_host}，但找不到命名管道 {pipe_path}。"
+                "请启动 Docker Desktop，等待 Docker Engine 运行后重试。"
+            )
+
+
+def ensure_environment_file() -> None:
+    if not INFRA_DIR.exists():
+        raise ManageError(f"未找到基础设施目录：{INFRA_DIR}")
+    if ENV_FILE.exists():
+        return
+    if not ENV_EXAMPLE_FILE.exists():
+        raise ManageError(f"未找到环境变量模板：{ENV_EXAMPLE_FILE}")
+    shutil.copyfile(ENV_EXAMPLE_FILE, ENV_FILE)
+    print(f"已创建环境变量文件：{ENV_FILE}")
 
 
 def load_env_file() -> dict[str, str]:
@@ -107,8 +165,9 @@ def assert_image_tag(name: str, value: str) -> None:
         )
 
 
-def build_compose_env(args: argparse.Namespace) -> dict[str, str]:
+def resolve_compose_environment(args: argparse.Namespace) -> tuple[dict[str, str], str, str, dict[str, str]]:
     compose_env = os.environ.copy()
+
     if getattr(args, "image_tag", None):
         assert_image_tag("统一镜像版本号", args.image_tag)
         compose_env["CAMPUS_TRADE_BACKEND_IMAGE_TAG"] = args.image_tag
@@ -119,7 +178,33 @@ def build_compose_env(args: argparse.Namespace) -> dict[str, str]:
     if getattr(args, "web_image_tag", None):
         assert_image_tag("前端镜像版本号", args.web_image_tag)
         compose_env["CAMPUS_TRADE_WEB_IMAGE_TAG"] = args.web_image_tag
-    return compose_env
+
+    ensure_environment_file()
+    env_values = load_env_file()
+
+    backend_image_tag = compose_env.get(
+        "CAMPUS_TRADE_BACKEND_IMAGE_TAG",
+        env_values.get("CAMPUS_TRADE_BACKEND_IMAGE_TAG", "local"),
+    )
+    web_image_tag = compose_env.get(
+        "CAMPUS_TRADE_WEB_IMAGE_TAG",
+        env_values.get("CAMPUS_TRADE_WEB_IMAGE_TAG", "local"),
+    )
+    assert_image_tag("后端镜像版本号", backend_image_tag)
+    assert_image_tag("前端镜像版本号", web_image_tag)
+    ensure_docker_ready()
+    return compose_env, backend_image_tag, web_image_tag, env_values
+
+
+def print_startup_result(backend_image_tag: str, web_image_tag: str, env_values: dict[str, str]) -> None:
+    web_port = get_config_value(env_values, "CAMPUS_TRADE_WEB_PORT", DEFAULT_WEB_PORT)
+    backend_port = get_config_value(env_values, "CAMPUS_TRADE_BACKEND_PORT", DEFAULT_BACKEND_PORT)
+    print("")
+    print("CampusTrade 启动完成。")
+    print(f"后端镜像版本号：{backend_image_tag}")
+    print(f"前端镜像版本号：{web_image_tag}")
+    print(f"Web 入口：http://localhost:{web_port}")
+    print(f"Swagger UI：http://localhost:{backend_port}/swagger-ui.html")
 
 
 def parse_compose_ps() -> list[dict[str, object]]:
@@ -214,6 +299,32 @@ def command_status(_: argparse.Namespace) -> None:
     compose_command(["config", "--images"])
 
 
+def command_check(args: argparse.Namespace) -> None:
+    compose_env, backend_image_tag, web_image_tag, _ = resolve_compose_environment(args)
+    print("Docker 启动前检查通过。")
+    print(f"后端镜像版本号：{backend_image_tag}")
+    print(f"前端镜像版本号：{web_image_tag}")
+    print("")
+    print("Compose 镜像：")
+    compose_command(["config", "--images"], env=compose_env)
+
+
+def command_up(args: argparse.Namespace) -> None:
+    if args.build and args.no_build:
+        raise ManageError("不能同时使用 --build 和 --no-build。")
+
+    compose_env, backend_image_tag, web_image_tag, env_values = resolve_compose_environment(args)
+    compose_arguments = ["up", "-d"]
+    if args.build:
+        compose_arguments.append("--build")
+    if args.no_build:
+        compose_arguments.append("--no-build")
+
+    compose_command(compose_arguments, env=compose_env)
+    compose_command(["ps"], env=compose_env)
+    print_startup_result(backend_image_tag, web_image_tag, env_values)
+
+
 def command_export(args: argparse.Namespace) -> None:
     output_root = Path(args.output)
     if not output_root.is_absolute():
@@ -249,14 +360,15 @@ def require_yes(args: argparse.Namespace, action_description: str) -> None:
 
 def command_reset_data(args: argparse.Namespace) -> None:
     require_yes(args, "将清理 MySQL、Redis 和商品上传文件数据卷，并使用现有镜像重建容器。")
-    compose_command(["down", "-v"])
-    compose_command(["up", "-d"])
-    compose_command(["ps"])
+    compose_env, _, _, _ = resolve_compose_environment(args)
+    compose_command(["down", "-v"], env=compose_env)
+    compose_command(["up", "-d"], env=compose_env)
+    compose_command(["ps"], env=compose_env)
 
 
 def command_reset_stack(args: argparse.Namespace) -> None:
     require_yes(args, "将清理 MySQL、Redis 和商品上传文件数据卷，并重新构建镜像后启动容器。")
-    compose_env = build_compose_env(args)
+    compose_env, _, _, _ = resolve_compose_environment(args)
     compose_command(["down", "-v"], env=compose_env)
     compose_command(["up", "-d", "--build"], env=compose_env)
     compose_command(["ps"], env=compose_env)
@@ -269,8 +381,18 @@ def add_image_tag_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="CampusTrade 本地 Docker 数据管理脚本。")
+    parser = argparse.ArgumentParser(description="CampusTrade 本地 Docker 运维脚本。")
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    check_parser = subparsers.add_parser("check", help="执行 Docker 启动前检查并展开 Compose 镜像。")
+    add_image_tag_arguments(check_parser)
+    check_parser.set_defaults(handler=command_check)
+
+    up_parser = subparsers.add_parser("up", help="启动本地 Docker Compose 服务。")
+    up_parser.add_argument("--build", action="store_true", help="启动时重新构建镜像。")
+    up_parser.add_argument("--no-build", action="store_true", help="启动时禁止构建镜像。")
+    add_image_tag_arguments(up_parser)
+    up_parser.set_defaults(handler=command_up)
 
     status_parser = subparsers.add_parser("status", help="查看本地 Compose 服务、数据卷和镜像状态。")
     status_parser.set_defaults(handler=command_status)

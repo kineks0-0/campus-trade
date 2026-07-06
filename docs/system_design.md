@@ -252,8 +252,8 @@
 
 当前基础设施部署配置已落地：
 
-- `start.ps1`：作为项目根目录启动入口，负责检查 Docker Compose 与 Docker context、创建 `infra/.env` 并启动容器编排；日常启动不强制重建镜像，需要重建时使用 `-Build`，需要指定镜像部署版本时使用 `-ImageTag`、`-BackendImageTag` 或 `-WebImageTag`。
-- `manage.py`：作为项目根目录本地数据管理入口，负责查看 Compose 状态、导出 MySQL/Redis/商品上传文件、清理数据卷并重建容器。
+- `manage.py`：作为项目根目录本地 Docker 运维统一入口，负责检查 Docker Compose 与 Docker context、创建 `infra/.env`、启动容器编排、查看 Compose 状态、导出 MySQL/Redis/商品上传文件、清理数据卷并重建容器。
+- `start.ps1`：作为兼容包装入口，保留 `-Build`、`-NoBuild`、`-CheckOnly`、`-ImageTag`、`-BackendImageTag` 和 `-WebImageTag` 参数，并转发到 `manage.py`，不再直接实现 Docker 启动逻辑。
 - `infra/docker-compose.yml`：编排 `mysql`、`redis`、`backend` 和 `web` 服务；后端和前端镜像分别通过 `CAMPUS_TRADE_BACKEND_IMAGE_TAG` 与 `CAMPUS_TRADE_WEB_IMAGE_TAG` 设置 tag。
 - `infra/.env.example`：提供 Compose 端口、前后端镜像 tag、MySQL 账号密码、JWT 密钥、商品图片大小限制和本地调试工具的环境变量模板。
 - `backend/campus-trade-backend/Dockerfile`：通过 Gradle Wrapper 构建 Spring Boot 可执行 Jar，使用 BuildKit cache mount 复用 Gradle 缓存，并在 Eclipse Temurin Java 25 JRE 镜像中运行；镜像版本信息只作为 `org.opencontainers.image.version` 元数据写入，不在 Dockerfile 中声明镜像 tag。
@@ -270,8 +270,10 @@
 - 本地开发默认 tag 为 `local`；验收和发布 tag 使用 `v{major}.{minor}.{patch}-{env}[-b{buildNo}|-commit-{gitSha}|-{variant}]`，环境标识仅允许 `dev`、`test`、`qa`、`uat`、`pre`、`prod`。
 - 生产和验收部署禁止使用 `latest`；同一个已发布 tag 不允许覆盖，代码变更后必须递增构建号、Git hash 或修订号。
 
-当前本地容器数据管理边界：
+当前本地容器运维边界：
 
+- `manage.py check` 检查 Docker CLI、Docker Compose、Docker context 和镜像 tag 配置，并展开 Compose 镜像列表。
+- `manage.py up` 启动本地 Compose 服务；默认不强制重建镜像，需要重建时使用 `--build`，需要禁止构建时使用 `--no-build`。
 - `manage.py export` 导出 MySQL `campus_trade` 数据库、Redis `/data` 目录和后端 `/data/uploads/products` 商品上传目录，输出到 `backups/yyyyMMdd-HHmmss/`。
 - `manage.py reset-data --yes` 删除 Compose 容器与数据卷，并使用现有镜像启动干净环境。
 - `manage.py reset-stack --yes` 删除 Compose 容器与数据卷，并重新构建镜像后启动干净环境。
